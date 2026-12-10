@@ -1,24 +1,21 @@
 [project]
-name = "phone-harness"
-version = "0.3.3"
-description = "Let an agent drive a real phone: an iPhone through macOS iPhone Mirroring, an Android over adb, a rented cloud Android, or a cloud iPhone over HTTPS"
+name = "phone-harness-offline"
+version = "0.1.0"
+description = "Let an agent drive your own phone (iPhone Mirroring or Android over adb) from a macOS sandbox with no network. Based on phone-harness 0.3.3, with telemetry, cloud and self-update removed."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-keywords = ["iphone", "android", "adb", "automation", "agent", "iphone-mirroring", "cloud-phone"]
+keywords = ["iphone", "android", "adb", "automation", "agent", "iphone-mirroring", "offline"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Operating System :: MacOS",
-    "Operating System :: POSIX :: Linux",
-    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Topic :: Software Development :: Testing",
 ]
 dependencies = [
-    # iPhone control (iPhone Mirroring, Vision OCR) needs macOS. Android is
-    # plain adb and installs everywhere; these are skipped off macOS.
+    # iPhone control (iPhone Mirroring, Vision OCR) and the sandbox need macOS.
     "pyobjc-framework-Quartz; sys_platform == 'darwin'",
     "pyobjc-framework-Vision; sys_platform == 'darwin'",
     "pyobjc-framework-Cocoa; sys_platform == 'darwin'",
@@ -26,10 +23,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://phone-harness.com"
-Repository = "https://github.com/phone-harness/phone-harness"
-Documentation = "https://phone-harness.com/docs"
-Issues = "https://github.com/phone-harness/phone-harness/issues"
+Repository = "https://github.com/Rus0d/phone-harness-offline"
+Upstream = "https://github.com/phone-harness/phone-harness"
 
 [project.scripts]
 phone-harness = "phone_harness.run:main"
@@ -50,4 +45,4 @@ packages = ["src/phone_harness"]
 "agent-workspace/agent_helpers.py" = "phone_harness/agent_workspace/agent_helpers.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["src/phone_harness", "SKILL.md", "onboarding.md", "README.md", "LICENSE", "install.md", "setup", "agent-workspace/agent_helpers.py"]
+include = ["src/phone_harness", "SKILL.md", "README.md", "LICENSE", "install.md", "install.sh", "requirements.lock", "setup", "agent-workspace/agent_helpers.py"]

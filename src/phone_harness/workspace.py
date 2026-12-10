@@ -9,10 +9,10 @@ Resolution:
   PH_AGENT_WORKSPACE if set, else
   <repo>/agent-workspace when this package sits in a git checkout
   (that directory contains ``.git`` and ``agent-workspace/``), else
-  ~/.phone-harness/agent-workspace, unless ~/.phone-harness is itself a
+  ~/.phone-harness-offline/agent-workspace, unless ~/.phone-harness-offline is itself a
   git checkout, in which case
-  $XDG_DATA_HOME/phone-harness/agent-workspace, or
-  ~/.local/share/phone-harness/agent-workspace when XDG_DATA_HOME is unset.
+  $XDG_DATA_HOME/phone-harness-offline/agent-workspace, or
+  ~/.local/share/phone-harness-offline/agent-workspace when XDG_DATA_HOME is unset.
 
 The last two are outside any install prefix, so a pip or uv upgrade does
 not wipe helpers an agent added. The same path is used on every OS.
@@ -48,16 +48,16 @@ def _is_git_checkout(path):
 def _user_agent_workspace():
     """Per-user workspace, never inside an install prefix.
 
-    When ``~/.phone-harness`` is a git checkout, its ``agent-workspace/``
+    When ``~/.phone-harness-offline`` is a git checkout, its ``agent-workspace/``
     belongs to that checkout. An install uses the data directory instead
     of writing into it.
     """
-    canonical = Path.home() / ".phone-harness"
+    canonical = Path.home() / ".phone-harness-offline"
     if not _is_git_checkout(canonical):
         return canonical / "agent-workspace"
     base = os.environ.get("XDG_DATA_HOME")
     root = Path(base) if base else Path.home() / ".local" / "share"
-    return root / "phone-harness" / "agent-workspace"
+    return root / "phone-harness-offline" / "agent-workspace"
 
 
 def resolved_agent_workspace():

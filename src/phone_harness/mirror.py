@@ -187,16 +187,26 @@ def press_window_button(titles=None):
     return title if not err else None
 
 
+def _open_app(background):
+    """Ask Launch Services to open iPhone Mirroring: the app at APP_PATH, nothing
+    else. Not `open -a`: a sandboxed run may not start programs."""
+    from AppKit import NSWorkspace
+    from Foundation import NSURL
+    options = 0x00000200 if background else 0      # NSWorkspaceLaunchWithoutActivation
+    NSWorkspace.sharedWorkspace().launchApplicationAtURL_options_configuration_error_(
+        NSURL.fileURLWithPath_(APP_PATH), options, {}, None)
+
+
 def launch(timeout=12.0):
     """Open iPhone Mirroring without bringing it in front, and wait for its
     phone window. Returns the window bounds, or None when none appeared in
     time (the app is launched either way).
 
-    `open -g` keeps the user's focus where it is; the app connects to the
+    Opening without activation keeps the user's focus where it is; the app connects to the
     paired phone on its own once it is up.
     """
     if running_app() is None:
-        subprocess.run(["open", "-g", "-a", APP_PATH], capture_output=True)
+        _open_app(background=True)
     deadline = time.time() + timeout
     while time.time() < deadline:
         win = find_window(on_screen=False)
@@ -476,7 +486,7 @@ def activate(timeout=2.5):
             return
     # Last resort: ask Launch Services. It switches to the window's Space,
     # which nothing above does for a window on another desktop.
-    subprocess.run(["open", "-a", APP_PATH], capture_output=True)
+    _open_app(background=False)
     deadline = time.time() + 1.5
     while time.time() < deadline:
         time.sleep(0.1)

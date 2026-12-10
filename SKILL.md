@@ -1,13 +1,14 @@
 ---
 name: phone-harness
-description: "Control the user's phone - an iPhone through the Mac's iPhone Mirroring window, an Android over adb, a rented cloud Android, or a cloud iPhone over HTTPS: open apps, tap, type, swipe, read the screen."
+description: "Use this when the task needs the user's own phone. Controls an iPhone through the Mac's iPhone Mirroring window or an Android over adb, from a macOS sandbox with no network: open apps, tap, type, swipe, read the screen."
 ---
 
 # phone-harness
 
 The main helpers are listed in [Helpers](#helpers).
 
-Direct control of a phone from Python scripts. The same helpers drive every
+Direct control of the user's own phone from Python scripts (phone-harness-offline:
+no cloud, no telemetry, no network). The same helpers drive every
 kind of phone below; what differs is how each one sees and touches the screen,
 and that is what the per-phone sections below are for. Read **Which phone**, the
 shared **Working method**, and then only the section for the phone in front
@@ -15,24 +16,27 @@ of you.
 
 ## Setup
 
-Check what this machine can do (OS, shell, install rights, network,
-attached phones; `phone-harness doctor` does the phone part), tell the user
-in a sentence or two which phone you can drive with what is here, and use
-the best one that actually runs. A phone on the desk wins; the cloud needs
-no hardware and is always the fallback.
+Run `phone-harness doctor` (or `doctor android`), tell the user in a sentence
+or two which phone you can drive, and use it.
 
 | Mode | Needs |
 | --- | --- |
 | Personal iPhone | macOS 15+, iPhone Mirroring paired to an iOS 18+ iPhone, Accessibility + Screen Recording for the app that runs Python |
-| Android on the desk | macOS, Linux or Windows; adb; USB debugging (or Wireless debugging, Android 11+) |
-| Cloud iPhone | HTTPS to phone-harness.com hosts; a signed-in account. No adb, any OS |
-| Cloud Android | the cloud iPhone list, plus adb and outbound TCP to the phone's adb port |
-| No install possible | HTTPS and an HTTP client: the API directly |
+| Android on the desk | macOS; adb; USB debugging (or Wireless debugging, Android 11+) |
 
 - If something is missing, name it and the one step the user can take.
-- Ask the user only to approve sign-in and to pick a phone.
-- Detail: [iPhone](https://github.com/phone-harness/phone-harness/blob/main/setup/ios.md), [Android](https://github.com/phone-harness/phone-harness/blob/main/setup/android.md),
-  [Cloud](https://github.com/phone-harness/phone-harness/blob/main/setup/cloud.md), [API](https://github.com/phone-harness/phone-harness/blob/main/setup/api.md).
+- Detail: `setup/ios.md` and `setup/android.md` in the phone-harness-offline repository.
+
+## The sandbox
+
+Every `phone-harness` run is re-executed inside a macOS sandbox: no network
+except TCP to localhost (the adb server), no DNS, no Apple Events, and no
+programs other than this Python, `screencapture`, `pbcopy`/`pbpaste`, `ps`,
+adb and scrcpy. A script that tries `urllib`, `curl` or `open` fails with
+"Operation not permitted" - that is the guarantee working, not a bug to route
+around. Never try to work around it (no `NSWorkspace.openURL`, no typing URLs
+into Mac apps): if a task needs the network on the Mac, it is not a task for
+this tool.
 
 ## Helpers
 
@@ -46,8 +50,6 @@ no hardware and is always the fallback.
 - `type_text(text, delay=0.03, keystrokes=False)` - Type into the focused field.
 - `press(combo)` - Press a key, such as `press("enter")`.
 - `open_app(name)` - Launch an app and return the app id that launched.
-- `open_url(url)` - Open an https link in the phone's browser, whole. Cloud phones only for now.
-- `push_file(path)` - Send a file to the phone; it opens in the phone's browser under its own name. Cloud phones only for now.
 - `swipe(direction, distance=0.4, at=None)` - Flick. `direction` is finger motion: `"up"`, `"down"`, `"left"`, or `"right"`.
 - `scroll(direction="down", amount=0.3, at=None)` - Scroll. `direction` is the content to reveal: `"down"`, `"up"`, `"left"`, or `"right"`.
 - `scroll_screen(direction="down", amount=0.6, settle=2.5, moved_thresh=None, at=None)` - One scroll, then the text on screen before and after.
@@ -74,26 +76,11 @@ no hardware and is always the fallback.
 
 | Phone | How it is reached | Eyes | Hands | Read |
 | --- | --- | --- | --- | --- |
-| **Cloud Android** - rented from Phone Harness Cloud, the user's own saved phone | `phone-harness cloud start` connects it; nothing to export | accessibility tree (exact), Vision OCR fallback on a Mac | adb `input` | Working method, then **Cloud phones** and **Android** |
-| **Cloud iPhone** - a second iPhone hosted by Phone Harness Cloud, not the one in the user's pocket; an iOS entry in the account catalog | `phone-harness cloud start` with its id, label, or `ios` when that is the only one | server-side OCR (`source: "pixels"`), from any OS | ops over HTTPS | Working method, then **Cloud iPhone** |
 | **Android on the desk** - USB or paired Wi-Fi | the harness finds it | accessibility tree (exact), Vision OCR fallback on a Mac | adb `input` | Working method, then **Android** |
 | **Personal iPhone** - the user's own phone, through the Mac's iPhone Mirroring window | the harness opens Mirroring and presses Connect; the user locks the phone | screenshots + Vision OCR | HID-level CGEvents into the window | Working method, then **iPhone** |
 
-**"My phone" means the personal one.** The personal iPhone and the cloud
-iPhone are two different devices with different apps and logins: the first is
-in the user's pocket and mirrored onto the Mac, the second lives in a data
-centre and is reached over HTTPS. When the user says "my phone", "my iPhone",
-or names an app they use, drive the personal iPhone. Use a cloud phone only
-when the user names it ("the cloud phone", `cloud start`) or the task is
-clearly about it. If the personal phone cannot be reached, say so and ask;
-never fall through to a cloud session that happens to be running, even one
-the user started - it is theirs, and it is a different phone.
-
-`phone-harness config` shows the default platform (`ios` on a Mac, `android`
-elsewhere) and every other setting. `phone-harness cloud` shows whether a cloud
-phone is attached; while one is, scripts drive it regardless of the config
-default. `PHONE_HARNESS_PLATFORM=android` overrides per call. On a cloud
-iPhone any explicit platform selects a local backend; see **Cloud iPhone**.
+`phone-harness config` shows the default platform (`ios`) and every other
+setting. `PHONE_HARNESS_PLATFORM=android` overrides per call.
 
 **When not to use any of them:** if the task is doable on the Mac or the web -
 a website, an API, an app with a web equivalent - do it there and leave the
@@ -137,10 +124,8 @@ PY
   4. When a check fails, isolate: re-run that one action, look at the screen,
      form one guess, test it. Do not re-run the batch hoping it lands.
   5. Keep what you learn in the agent workspace's `agent_helpers.py`.
-     A pip or uv install uses `~/.phone-harness/agent-workspace`, or
-     `~/.local/share/phone-harness/agent-workspace` when
-     `~/.phone-harness` is a git checkout, so an upgrade does not wipe
-     it. A checkout of this repo uses its own `agent-workspace/`.
+     An install uses `~/.phone-harness-offline/agent-workspace`, so a
+     reinstall does not wipe it. A checkout of this repo uses its own `agent-workspace/`.
      `PH_AGENT_WORKSPACE` overrides that path. The directory is
      created from the defaults only when it is missing. An existing
      workspace is never overwritten. To get a fresh default, delete the
@@ -171,205 +156,27 @@ PY
 - **Consent.** This is the user's real phone and real accounts. Stop and ask
   before anything outward-facing or hard to reverse: sending, posting,
   following, purchasing, deleting, changing settings. Never type a PIN, a
-  password or a 2FA code; on a cloud phone, hand the controls over instead
-  (`phone-harness cloud open`, below).
+  password or a 2FA code: ask the user to do it on the phone.
+- **Purchases only in test accounts, and only when the task asks for one.**
+  On iPhone that is a Sandbox Apple Account (Settings > Developer > Sandbox
+  Apple Account) or a TestFlight build; on Android, a Google Play licence
+  tester with a test card. Before confirming a purchase sheet, read it with
+  `screen()` and check it says Sandbox / test card; if it does not, stop and
+  ask. A sheet that wants Face ID or a double press of the side button is the
+  user's to confirm - ask them, then continue.
 - **The harness reconnects what it can; the rest is the user's.** On a
   personal iPhone, start the task with `ensure_device()`: it opens iPhone
   Mirroring if it is closed, presses the window's Connect once, and brings
   the window to the front so the user can watch. Pairing, unlocking, tapping Allow,
-  locking an iPhone that says "iPhone in Use" or "Timed Out", approving a
-  cloud sign-in in the browser: when the harness still says the phone is not
+  locking an iPhone that says "iPhone in Use" or "Timed Out": when the
+  harness still says the phone is not
   reachable, relay its message and ask - never loop-poll. Retry once after
   the user says it is done; that retry presses Connect again.
-
-## Cloud phones
-
-There are two things. A **phone** is a row in the account catalog (`GET /me`
--> `available`): a label, a platform, an id, and whether it is a temporary
-phone. The service keeps no default phone; a preference is the chooser's. A **session** is one of those phones running right now.
-`cloud ls` prints one row per catalog phone and writes any live session on
-that row (`*` is the session this process targets). A session lines up with
-the row that has the same device_id or profile_id; a session with neither
-lines up with the temporary row. A cloud iPhone session does not echo that
-id: its `device` is the word "iPhone", and its `profile` (`iphone-...`) matches
-no catalog row. The catalog row's `state` is `running` while a session holds
-it. A session whose ids match no row counts as unmatched. When exactly one
-row of that platform and kind is `running` and exactly one unmatched session
-has that same platform and kind, the session is written on that row. A
-session that still matches nothing is listed on its own.
-
-`cloud start` with no name starts this machine's `cloud.phone` setting
-(`config set cloud.phone "Desk phone"`) when one is set; otherwise it sends
-no `platform` or `kind` and gets the service's rule for an unnamed start
-(`GET /me` -> `unnamed`): a temporary Android. A name is a catalog id
-or label, or `ios` / `android` when only one entry has that platform. Several
-matches print the catalog and stop (a terminal may ask which one). The CLI
-turns the chosen row into `platform` and `kind`, plus `device_id` for an
-iPhone or `profile_id` for the saved Android. The temporary row sends neither
-id.
-
-What the helpers do next follows the session's link, not the platform name.
-An adb link is the Android section. A control link (`{url, token}`) is
-**Cloud iPhone**.
-
-```bash
-phone-harness cloud                          # signed in? which session is attached? time left?
-phone-harness cloud ls                       # catalog, live sessions inlined; --json for the rows
-phone-harness cloud start                    # cloud.phone if set, else a temporary Android; opens the live view
-phone-harness cloud start ios --for 15m      # one iPhone, fifteen minutes
-phone-harness cloud start "Temporary phone" --for 90s
-phone-harness --session SID <<'PY'           # this process only; or PHONE_HARNESS_SESSION
-print(screen_info())
-PY
-phone-harness cloud stop                     # ends the session; returns at once
-phone-harness cloud phone                    # the saved Android's stored state
-phone-harness cloud watch                    # reopen the read-only live view (--print to share)
-phone-harness cloud open                     # the dashboard: the user takes the controls
-```
-
-- **Pin a session when more than one can be up.** `--session SID` or
-  `PHONE_HARNESS_SESSION` selects one phone for this process, and every
-  `cloud` command and helper honours it. With neither, a person at a terminal
-  gets the attached session: the last `cloud start`, or `cloud use SID`.
-  `cloud use` rewrites that shared fallback. Parallel agents should pass
-  `--session` and leave `cloud use` alone, or they will steal the fallback
-  from each other.
-- **A cloud Android bills by the minute while it is up; a cloud iPhone is a
-  flat subscription and does not.** Start it once and keep it for the whole
-  conversation. Stop an Android when the user is done, and say that you did.
-  An iPhone can stay running.
-  `--for` is the length: `90s`, `15m` / `15min`, or a bare number of minutes.
-  Default 15, cap 30 (`cloud.minutes`, `cloud.max_minutes`).
-- **Stop before the deadline; a session cannot be extended.** One that simply
-  runs out keeps a saved Android's data but not its running state. The harness
-  warns on stderr under two minutes; `phone-harness cloud` shows the time left.
-  `cloud stop` returns at once. Stopping an adb phone that has a profile saves
-  it; `cloud start` of that phone waits out a save still in progress. A
-  control link keeps its data on the phone, so there is nothing to wait for.
-- **Already running.** Starting a phone this machine already holds for the
-  same catalog choice reuses that session. If the service says it is held
-  elsewhere (`409` `profile_running`), the message names the SID and says to
-  attach with `--session SID`. Do that; do not start a second one. `409`
-  `device_unavailable` means the phone is granted but not on its host.
-  `409` `session_limit` names how many sessions are in use. `503`
-  `phones_busy` includes `Retry-After`. `403` `account_blocked` means the account
-  is blocked from starting phones; a `403` about credit or balance means add credit. A `400` that
-  names no such phone reprints the catalog.
-- **`Not signed in`** means the user runs `phone-harness cloud login` and
-  approves it in a browser. Relay that; you cannot do it for them.
-- **Watching versus controlling.** `cloud start` opens the live view so the
-  user can watch. `cloud watch` reopens it. For a password, a 2FA prompt, or
-  the user taking over, run `phone-harness cloud open` and wait until they say
-  they are done.
-- **`cloud phone` is the saved Android only** (`GET /me/profile`).
-  `cloud phone reset --yes` wipes that phone's stored state: apps, logins,
-  and data. The CLI has no iPhone reset; that is the operator's.
-- **A cloud session that ends does not hand you another phone.** If the
-  session this command is using expires, the error says `session <sid> expired`.
-  If the service loses it, the error says the cloud phone failed and is
-  unreachable. That command stops. It does not drive another phone, and the
-  CLI does not start a replacement. The saved note of that dead session is
-  removed once the error has been reported, or once `phone-harness cloud` has
-  shown it once, so later status output does not repeat it. A command that
-  hits the dead session while that note is still there fails with the same
-  message. Start the same catalog phone again with a longer duration and
-  continue the task: `phone-harness cloud start <same phone> --for <longer>`.
-  `<same phone>` is that phone's id or label (or `ios` / `android` when only
-  one entry has that platform). `<longer>` is a duration longer than the
-  session that just ended (`90s`, `15m`, or a number of minutes). A
-  `--session` pin whose session expired is the same error, naming that sid.
-  A missing cloud state file still means no cloud phone was attached, and the
-  personal phone is used as today. An unreadable state file is an error, not
-  a cue to switch phones. `cloud stop` and a new `cloud start` also drop a
-  note that has not been reported yet.
-- The adb address the CLI shows is not a secret; the unlock code is. Do not
-  look for it, print it, or ask the user for it.
-
-## Cloud iPhone
-
-Start it from the catalog: `phone-harness cloud start ios` when that is
-unambiguous, or the entry's id or label (`cloud ls`). The create body is
-`platform: "ios"`, `kind: "device"`, and `device_id` set to that entry's id.
-A ready session carries `control: {url, token, expires_at}` and no `adb`.
-From then on the helpers drive it over HTTPS. This machine needs no adb, no
-shell, and no Mac. It is a phone granted to the user's account and kept
-between sessions - not the personal iPhone mirrored on the Mac, which is a
-different device with its own apps and logins. It is a flat subscription and
-does not bill by the minute, so there is no need to stop it to save credit, or
-to ask before starting it. `cloud stop` returns at once; the phone keeps its own data. There is no Android-style
-disk save, and nothing on this phone for `cloud phone` to wipe.
-
-An Android session can stay up beside it. Target one with `--session SID`.
-`cloud use SID` only changes the terminal fallback.
-
-Length, `ls`, `watch`, and `stop` are the **Cloud phones** commands
-above. An iPhone session reports `billing_mode: disabled`: the subscription covers it, with no per-minute charge. Run scripts as
-plain `phone-harness` (with `--session` when you must pin one).
-`PHONE_HARNESS_PLATFORM=...` selects a local backend and skips the attached
-cloud phone.
-
-The mirroring section describes a Mac window. This phone is the HTTPS path.
-
-The client posts `{"op", "kw"}` to `<control url>/op` and reads the host's
-list from `GET <control url>/ops` (`remote.py`). `supports(op)` is that list.
-`send` of an op the host did not list raises `Unsupported` before the POST
-(`this cloud phone cannot '...'`). The op names and the shapes below are the
-client vocabulary in `transport.py`. Result shapes are what this repo
-documents or decodes.
-
-| Op | Arguments | Result this client uses |
-| --- | --- | --- |
-| `screen.capture` | `path` optional | `(png_path, bounds)`. On the wire the host returns `png_b64` and `bounds`; the client writes the PNG. Timeout 60s. |
-| `screen.bounds` | | `{x, y, w, h, id}` or None |
-| `screen.require` | | bounds, or raise |
-| `screen.text` | `min_confidence` | `[{text, confidence, source, x, y, w, h}]`. `source` is `"pixels"` or `"tree"`. |
-| `screen.text_pixels` | `min_confidence` | same, forced through pixel OCR |
-| `input.tap` | `x, y` | host result, passed through |
-| `input.press` | `x, y, duration` | host result. Long press. |
-| `input.drag` | `x1, y1, x2, y2, duration, steps` | host result |
-| `input.scroll` | `x, y, dy, dx, steps` | host result. Content-space deltas. |
-| `input.keys` | `combo` | host result |
-| `input.text` | `s, delay, keystrokes` | host result. Timeout `max(60, 0.2 * len(s) + 30)` seconds. |
-| `nav.home` / `nav.back` / `nav.recents` | | host result, or `Unsupported` when the host says `unsupported` |
-| `apps.launch` | `name`, `fresh` | app id. Timeout 90s. |
-| `apps.current` | | app id or None |
-| `apps.list` | `include_system` | `[app id]`. Timeout 90s. |
-| `session.state` | | backend-defined string; `'ready'` when usable |
-| `session.require` | | bounds, or raise telling the user what to do |
-| `session.refocus` | | `None` here. The client does not call the host. |
-| `session.detail` | | a string. Local. |
-| `focus.probe` | | an opaque snapshot. Local: `(True,)`. |
-| `focus.diff` | `before, after` | `{raised, stole_focus}`. Local: both false. |
-| `url.open` | `url` | app id. Opens an https link in the phone's browser, whole. Timeout 60s. |
-| `tree` | | `[node]` where the device has one |
-| `raw` | backend-specific | host result |
-
-Trust `GET /ops` when the host's list is shorter than this table.
-
-### Files on a cloud iPhone
-
-There is no shell, so bytes move through storage links the service signs and
-the phone's `url.open` op. Two helpers wrap it, and they follow the
-attached session (or `--session`) like every other helper. Files go to the
-phone only; nothing comes back this way.
-
-- `push_file(path)` uploads the file and opens it in the phone's browser
-  under its own name (a JPEG shows as an image, an MP4 plays). From there
-  the phone's own UI decides what to do with it; look at the screen and act
-  on what is there, as with any other task.
-- `open_url(url)` is the op behind both: any https link, opened whole, with
-  no typing and no clipboard. Check `supports('url.open')` first; an older
-  host lists no such op.
-
-On a local phone both raise `Unsupported` ("cloud phones only for
-now"). Links expire within fifteen minutes and with the session; the files
-are removed when the session ends. A link is a credential: do not paste one
-into notes or output.
 
 ## Android
 
 The phone is reached over adb - a USB phone if plugged in, else the paired
-Wi-Fi phone, else the attached cloud Android - so there is nothing to select.
+Wi-Fi phone - so there is nothing to select.
 `phone-harness android` shows known phones and what is attached.
 
 ```bash
@@ -422,7 +229,7 @@ PY
   to unlock - never type a PIN. `screenshot()` still works locked, so you can
   show them what you see. For a task longer than a minute, ask the user, then
   `phone-harness android awake --bg` keeps it awake without changing any phone
-  setting; `phone-harness android rest` ends that. Cloud phones do not lock.
+  setting; `phone-harness android rest` ends that.
 - Connecting a desk phone is the user's job (USB debugging + Allow, or
   Wireless debugging + `phone-harness android pair CODE`); on `no-device` the
   error names the missing step - relay it, don't retry-loop.
@@ -519,29 +326,15 @@ events into it for hands. All coordinates are global macOS screen points.
   actually happened on screen rather than assuming the event arrived.
 
 For task-specific edits, use the agent workspace's `agent_helpers.py`:
-`~/.phone-harness/agent-workspace` for a pip or uv install (or
-`~/.local/share/phone-harness/agent-workspace` when `~/.phone-harness`
-is a git checkout). A checkout of this repo uses its own
+`~/.phone-harness-offline/agent-workspace` for an install. A checkout of this repo uses its own
 `agent-workspace/`. `PH_AGENT_WORKSPACE` overrides that. Installs seed
 that directory from the packaged defaults when it does not exist yet;
 an existing workspace is left as it is. To get a fresh default, delete
 the workspace folder; it is recreated on the next run. For setup or
-permission problems, read
-https://github.com/phone-harness/phone-harness/blob/main/install.md.
+permission problems, read `install.md` in the phone-harness-offline repository.
 
-## Updates
+## Version
 
-`phone-harness --version` prints `phone-harness <version>`.
-
-`phone-harness update` brings this install up to date. A uv tool runs
-`uv tool upgrade phone-harness`. A git checkout runs `git pull --ff-only`
-in that checkout. Anything else prints `pip install -U phone-harness` and
-does not run it. The CLI never updates itself. Once a day, on a terminal,
-it may print one stderr line when PyPI has a newer version:
-
-```
-phone-harness X.Y.Z is available (you have A.B.C): run phone-harness update
-```
-
-Relay that line to the user. `PHONE_HARNESS_NO_UPDATE_CHECK=1` turns the
-notice off. A network problem never fails the command.
+`phone-harness --version` prints `phone-harness-offline <version>`. There is
+no update command and no update check: a new version is installed by hand
+from the repository, after reading the diff.

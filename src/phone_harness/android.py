@@ -14,8 +14,8 @@ Connecting is the phone's own developer path, over USB or Wi-Fi:
               pairing code, then:  phone-harness android pair CODE
 
 The agent never picks a device. session.require, which every helper passes
-through, resolves one: an explicit ANDROID_SERIAL, else a cloud phone from
-`cloud start`, else the saved primary and only that phone. If a primary is
+through, resolves one: an explicit ANDROID_SERIAL, else the saved primary
+and only that phone. If a primary is
 set and cannot be reached, this fails and says it is unreachable instead of
 connecting a different paired or mDNS phone. When no primary is configured,
 a USB phone that is plugged in is used, else a live wireless link, else a
@@ -214,20 +214,6 @@ class Android(Backend):
         unpinned command then fails with "more than one device"."""
         if not self._resolved and self._resolve() is None:
             self._session_require()               # raises with the physical step
-        from . import cloud
-        rented = cloud.attached("adb")
-        if not rented or os.environ.get("ANDROID_SERIAL") != cloud.serial_of(rented):
-            return _run(*args, binary=binary, timeout=timeout)
-        # A rented phone is reached over the internet, and every new connection
-        # to it starts locked (commands answer "locked"): reconnect once, and
-        # only then is a failure real.
-        try:
-            out = _run(*args, binary=binary, timeout=timeout)
-            if out.strip() not in ("locked", b"locked"):
-                return out
-        except RuntimeError:
-            pass
-        cloud.ensure_connected(rented)
         return _run(*args, binary=binary, timeout=timeout)
 
     def _sh(self, cmd, timeout=60):
@@ -239,21 +225,13 @@ class Android(Backend):
         """Pin ANDROID_SERIAL to one ready device. Returns the adb id, or
         None when no phone is configured and none is plugged in.
 
-        Order: the user's explicit ANDROID_SERIAL; then a phone rented with
-        `phone-harness cloud start`; then, when a primary is saved, only that
-        phone. A different paired or mDNS phone is not a stand-in: if the
+        Order: the user's explicit ANDROID_SERIAL; then, when a primary is
+        saved, only that phone. A different paired or mDNS phone is not a stand-in: if the
         primary cannot be reached this raises. When no primary is configured,
         a USB phone wins, then a live Wi-Fi link, then any paired phone mDNS
         can see.
         """
         if os.environ.get("ANDROID_SERIAL"):
-            self._resolved = True
-            return os.environ["ANDROID_SERIAL"]
-        from . import cloud
-        rented = cloud.attached("adb")
-        if rented:
-            # Not remembered below: its address is reused by other phones.
-            os.environ["ANDROID_SERIAL"] = cloud.ensure_connected(rented)
             self._resolved = True
             return os.environ["ANDROID_SERIAL"]
         cfg = _load()
@@ -595,7 +573,6 @@ class Android(Backend):
 
     def _session_state(self):
         """'ready' | 'locked' | 'unauthorized' | 'offline' | 'no-device' | 'no-adb'."""
-        from .cloud import CloudPhoneError
         try:
             if self._resolve() is not None:
                 try:
@@ -606,7 +583,7 @@ class Android(Backend):
                     raise
                 return "ready"
             states = [st for _, st, _ in _attached()]
-        except (PrimaryUnreachable, CloudPhoneError):
+        except PrimaryUnreachable:
             raise
         except (RuntimeError, FileNotFoundError):
             return "no-adb"

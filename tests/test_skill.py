@@ -11,22 +11,19 @@ sys.path.insert(0, str(SRC))
 
 from phone_harness.run import _skill_text, _write_utf8  # noqa: E402
 from phone_harness.android import CLI_USAGE as ANDROID_USAGE  # noqa: E402
-from phone_harness.cloud import CLI_USAGE as CLOUD_USAGE  # noqa: E402
 from phone_harness.config import CLI_USAGE as CONFIG_USAGE
 from phone_harness.run import USAGE  # noqa: E402
 
 
 class SkillOutput(unittest.TestCase):
     def test_printed_docs_and_help_are_ascii(self):
-        for text in (_skill_text(), USAGE, ANDROID_USAGE, CLOUD_USAGE, CONFIG_USAGE):
+        for text in (_skill_text(), USAGE, ANDROID_USAGE, CONFIG_USAGE):
             text.encode("ascii")
 
     def test_skill_command_survives_cp1252_stdout(self):
         env = os.environ.copy()
         env["PYTHONIOENCODING"] = "cp1252:strict"
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-        env["PHONE_HARNESS_TELEMETRY"] = "0"
-        env.pop("BROWSER", None)
         r = subprocess.run(
             [sys.executable, "-m", "phone_harness.run", "skill"],
             capture_output=True, env=env)
@@ -67,6 +64,13 @@ class SkillOutput(unittest.TestCase):
         self.assertIn("`screenshot(path=None)` - Capture the screen to a PNG, print its path, and return it.", text)
         self.assertIn("`screen_info()`", text)
         self.assertNotIn("ocr()", text)
+
+    def test_skill_has_no_cloud_and_explains_the_sandbox(self):
+        text = _skill_text()
+        self.assertNotIn("cloud start", text)
+        self.assertNotIn("https://", text)
+        self.assertIn("## The sandbox", text)
+        self.assertIn("test accounts", text)
 
     def test_screenshot_prints_the_path_it_returns(self):
         import contextlib

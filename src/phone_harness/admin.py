@@ -30,19 +30,12 @@ def run_doctor(platform=None):
         _doctor_android()
     else:
         _doctor_ios()
+    from . import sandbox
+    _check("running inside the no-network sandbox", sandbox.is_sandboxed(),
+           "run it through the phone-harness command, not python -m")
     ok = not _failures
     print("\nall clear" if ok else "\nfix the FAILs above, then re-run")
-    if not ok:
-        print(CLOUD_HINT)
     return 0 if ok else 1
-
-
-CLOUD_HINT = ("\nNo working phone here? A cloud phone needs no hardware: "
-              "`phone-harness cloud login`, `phone-harness cloud ls`, then "
-              "`phone-harness cloud start PHONE` (a cloud iPhone needs no adb; "
-              "a cloud Android needs adb). "
-              "No install possible? Use the HTTPS API: "
-              "https://github.com/phone-harness/phone-harness/blob/main/setup/api.md")
 
 
 def _host_app():

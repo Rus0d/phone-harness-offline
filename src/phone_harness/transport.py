@@ -59,12 +59,6 @@ nothing in common — so the shared layer is this vocabulary instead.
     focus.probe                         -> opaque snapshot
     focus.diff          before, after   -> {raised, stole_focus}
 
-    url.open            url             -> app id
-
-        Opens an https link in the phone's browser. The link arrives whole,
-        without typing or the clipboard. Unsupported where the phone has no
-        such path; a link is often a credential, so it is never logged.
-
         Whether driving the phone disturbed whatever the user was doing. Two
         separate questions on purpose: taking keyboard focus is a mild
         annoyance, covering the screen is not, and a backend that reaches the
@@ -98,7 +92,6 @@ OP_NAMES = (
     "apps.launch", "apps.current", "apps.list",
     "session.state", "session.require", "session.refocus", "session.detail",
     "focus.probe", "focus.diff",
-    "url.open",
     "tree", "raw",
 )
 
@@ -142,30 +135,7 @@ def connect(platform=None, **kw):
     """
     from . import config
     if platform is None:
-        platform, source = config.lookup("platform")
-        if not source.startswith("env:"):
-            # A phone rented with `cloud start` is the one meant, even on a
-            # Mac whose default is the iPhone. An explicit platform still wins.
-            from . import cloud
-            rented = cloud.attached()
-            if rented and rented["link"]["kind"] == "control":
-                from .remote import Remote
-                return Remote(rented["link"]["url"], rented["link"]["token"])
-            if rented:
-                platform = "android"
-            else:
-                # The agent was driving a cloud phone and it ended. Falling
-                # through would run the next script on whatever phone is on
-                # this desk. Say so, and name the command that starts the
-                # same catalog phone again. This does not rent one itself.
-                lost = cloud.lost()
-                if lost:
-                    # Reporting clears the stored note so the next command does
-                    # not repeat it. This call still fails, and so does a later
-                    # call in this process: lost() remembers what it reported.
-                    if lost.get("sid") not in cloud._reported_dead:
-                        cloud.report_ended(lost)
-                    raise cloud.CloudPhoneError(cloud.ended_message(lost))
+        platform = config.get("platform")
     platform = platform.lower()
     if platform in ("ios", "iphone", "ipad"):
         if sys.platform != "darwin":

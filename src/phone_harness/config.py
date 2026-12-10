@@ -1,37 +1,26 @@
-"""Where phone-harness keeps what the user chose and what it learned.
+"""Where phone-harness-offline keeps what the user chose and what it learned.
 
 Kept apart because they live differently:
 
   config   intent — the default platform, the adb binary, how often to poke
            a phone awake. Hand-editable, small, worth putting in dotfiles.
-             ~/.config/phone-harness/config.json
-           The cloud sign-in sits beside it, private to the user:
-             ~/.config/phone-harness/auth.json
+             ~/.config/phone-harness-offline/config.json
   state    what the harness learned — remembered phones and which is
-           primary, the attached cloud phone, the pid of a running awake
-           session. Machine-managed, rebuildable, never worth backing up.
-             ~/.local/state/phone-harness/devices.json
-             ~/.local/state/phone-harness/cloud.json
-             ~/.local/state/phone-harness/telemetry.json
-             ~/.local/state/phone-harness/run/awake.pid
-  cache    the once-a-day update check: when it last looked, and the latest
-           version it saw.
-             ~/.cache/phone-harness/update.json
+           primary, the pid of a running awake session. Machine-managed,
+           rebuildable, never worth backing up.
+             ~/.local/state/phone-harness-offline/devices.json
+             ~/.local/state/phone-harness-offline/run/awake.pid
 
-XDG_CONFIG_HOME / XDG_STATE_HOME / XDG_CACHE_HOME are honoured;
-PHONE_HARNESS_HOME moves all three roots under one directory (tests, sandboxes).
+The directory names differ from upstream phone-harness on purpose: this copy
+never reads upstream's files, its cloud sign-in or its telemetry id.
+
+XDG_CONFIG_HOME / XDG_STATE_HOME are honoured; PHONE_HARNESS_HOME moves both
+roots under one directory (tests).
 
 One rule for every setting: explicit argument, else environment variable,
-else config file, else built-in default. A `.env` file at the repo root or
-in the agent workspace is read once at import and fills in environment
-variables that are not already set: a place
-for per-machine overrides such as PHONE_HARNESS_CLOUD_API, never committed.
-Resolving that workspace creates it from the packaged defaults when the
-directory does not exist; an existing directory is not modified. An
-install keeps it under the home directory, not the install prefix.
+else config file, else built-in default. No `.env` file is read.
 `get("android.poke_every")` looks at PHONE_HARNESS_ANDROID_POKE_EVERY, then
-config.json, then DEFAULTS. Env vars are per-call overrides; nothing
-requires them.
+config.json, then DEFAULTS.
 
 Files are versioned, read forgivingly (a corrupt file is a warning and
 defaults, never a crash) and written atomically. Unknown keys survive a
@@ -46,46 +35,12 @@ from pathlib import Path
 
 VERSION = 1
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-
-
-def _load_env_files():
-    """KEY=value lines from <repo>/.env and <agent-workspace>/.env into the
-    environment, without overriding what is already set. No dependency; a
-    `#` line is a comment, quotes around a value are stripped.
-
-    The workspace path is the same one the helpers use, so a missing
-    directory is seeded before its `.env` is read."""
-    from .workspace import agent_workspace
-    workspace = agent_workspace()
-    for path in (_REPO_ROOT / ".env", workspace / ".env"):
-        try:
-            text = path.read_text(encoding="utf-8-sig")
-        except OSError:
-            continue
-        for line in text.splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
-
-
-_load_env_files()
-
 DEFAULTS = {
     "platform": "ios" if sys.platform == "darwin" else "android",   # iPhone needs a Mac
-    "telemetry": True,         # usage events; `config set telemetry false`
     "android": {
         "adb": "adb",          # the binary; a path if it is not on PATH
         "poke_every": 25,      # seconds between keep-awake pokes
         "mirror": True,        # open scrcpy during `android awake` if installed
-    },
-    "cloud": {
-        "minutes": 15,         # how long `cloud start` keeps a phone for
-        "max_minutes": 30,     # the most one `cloud start` may ask for
-        "watch": True,         # `cloud start` opens the phone's live view in the browser
-        "phone": "",           # what a bare `cloud start` names: a catalog id or label; empty = the service's unnamed start
     },
     "ios": {
         "restore_clipboard": False,   # put the old clipboard back after a paste
@@ -107,7 +62,7 @@ def config_dir():
     if home:
         return Path(home) / "config"
     base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(base) / "phone-harness"
+    return Path(base) / "phone-harness-offline"
 
 
 def state_dir():
@@ -115,15 +70,7 @@ def state_dir():
     if home:
         return Path(home) / "state"
     base = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
-    return Path(base) / "phone-harness"
-
-
-def cache_dir():
-    home = os.environ.get("PHONE_HARNESS_HOME")
-    if home:
-        return Path(home) / "cache"
-    base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(base) / "phone-harness"
+    return Path(base) / "phone-harness-offline"
 
 
 def run_dir():
@@ -132,11 +79,7 @@ def run_dir():
 
 def paths():
     return {"config": config_dir() / "config.json",
-            "auth": config_dir() / "auth.json",
             "devices": state_dir() / "devices.json",
-            "cloud": state_dir() / "cloud.json",
-            "telemetry": state_dir() / "telemetry.json",
-            "update": cache_dir() / "update.json",
             "run": run_dir()}
 
 
@@ -315,38 +258,6 @@ def save_devices_of(kind, section):
     _write(paths()["devices"], data)
 
 
-# --- telemetry (state) -------------------------------------------------------
-
-def install_id():
-    """A random id minted once per machine: telemetry's distinct_id. Signing
-    in to the cloud links it to the account (telemetry.link_user). Delete the
-    file to get a new one."""
-    import uuid
-    p = paths()["telemetry"]
-    data = _read(p, {})
-    if not isinstance(data.get("install_id"), str):
-        data["install_id"] = str(uuid.uuid4())
-        _write(p, data)
-    return data["install_id"]
-
-
-def telemetry_user():
-    """The uid of the cloud account this install's telemetry is linked to, or None."""
-    uid = _read(paths()["telemetry"], {}).get("user_id")
-    return uid if isinstance(uid, str) and uid else None
-
-
-def set_telemetry_user(uid):
-    """Link telemetry to the cloud account `uid`; None unlinks it (sign-out)."""
-    p = paths()["telemetry"]
-    data = _read(p, {})
-    if uid:
-        data["user_id"] = uid
-    elif data.pop("user_id", None) is None:
-        return
-    _write(p, data)
-
-
 # --- CLI (phone-harness config ...) -----------------------------------------
 
 CLI_USAGE = """Usage:
@@ -377,7 +288,7 @@ def _config_parser():
                            description="Remove one setting from the config file.")
     unset.add_argument("key", metavar="KEY", help="setting name")
     path = sub.add_parser("path", help="where the files live",
-                          description="Print where the config, state, and cache files live.")
+                          description="Print where the config and state files live.")
     path.add_argument("extra", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     return parser
 

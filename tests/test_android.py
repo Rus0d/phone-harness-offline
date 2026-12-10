@@ -166,8 +166,7 @@ class ResolvePrimary(unittest.TestCase):
              unittest.mock.patch.object(android_mod, "_mdns", return_value=[
                  {"serial": "OTHER", "addr": "10.0.0.8:5555"}]), \
              unittest.mock.patch.object(android_mod, "_run") as run, \
-             unittest.mock.patch.object(android_mod, "_remember"), \
-             unittest.mock.patch("phone_harness.cloud.attached", return_value=None):
+             unittest.mock.patch.object(android_mod, "_remember"):
             with self.assertRaises(android_mod.PrimaryUnreachable) as cm:
                 phone._resolve()
         self.assertIn("unreachable", str(cm.exception))
@@ -190,8 +189,7 @@ class ResolvePrimary(unittest.TestCase):
              unittest.mock.patch.object(android_mod, "_prop", side_effect=prop), \
              unittest.mock.patch.object(android_mod, "_mdns") as mdns, \
              unittest.mock.patch.object(android_mod, "_run") as run, \
-             unittest.mock.patch.object(android_mod, "_remember"), \
-             unittest.mock.patch("phone_harness.cloud.attached", return_value=None):
+             unittest.mock.patch.object(android_mod, "_remember"):
             chosen = phone._resolve()
         self.assertEqual(chosen, "10.0.0.5:5555")
         mdns.assert_not_called()
@@ -223,8 +221,7 @@ class ResolvePrimary(unittest.TestCase):
              unittest.mock.patch.object(android_mod, "_prop", side_effect=prop), \
              unittest.mock.patch.object(android_mod, "_mdns", return_value=services), \
              unittest.mock.patch.object(android_mod, "_run", side_effect=run) as run_mock, \
-             unittest.mock.patch.object(android_mod, "_remember"), \
-             unittest.mock.patch("phone_harness.cloud.attached", return_value=None):
+             unittest.mock.patch.object(android_mod, "_remember"):
             chosen = phone._resolve()
         self.assertEqual(chosen, "10.0.0.5:5555")
         connects = [c.args[1] for c in run_mock.call_args_list if c.args and c.args[0] == "connect"]
@@ -239,8 +236,7 @@ class ResolvePrimary(unittest.TestCase):
              unittest.mock.patch.object(android_mod, "_prop", return_value="AAA"), \
              unittest.mock.patch.object(android_mod, "_mdns") as mdns, \
              unittest.mock.patch.object(android_mod, "_run") as run, \
-             unittest.mock.patch.object(android_mod, "_remember"), \
-             unittest.mock.patch("phone_harness.cloud.attached", return_value=None):
+             unittest.mock.patch.object(android_mod, "_remember"):
             chosen = phone._resolve()
         self.assertEqual(chosen, "USB1")
         mdns.assert_not_called()

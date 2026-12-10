@@ -3,8 +3,8 @@
 Core helpers live here. Agent-editable helpers live in
 PH_AGENT_WORKSPACE/agent_helpers.py. A checkout uses
 <repo>/agent-workspace. A pip or uv install uses
-~/.phone-harness/agent-workspace, or
-~/.local/share/phone-harness/agent-workspace when ~/.phone-harness is
+~/.phone-harness-offline/agent-workspace, or
+~/.local/share/phone-harness-offline/agent-workspace when ~/.phone-harness-offline is
 itself a git checkout. That directory is created from the packaged
 defaults when it is missing; an existing one is left alone.
 
@@ -573,21 +573,6 @@ def open_app(name):
     result = send("apps.launch", name=name)
     wait_stable()
     return result
-
-
-def open_url(url):
-    """Open an https link in the phone's browser; the link arrives whole, with
-    no typing and no clipboard. Cloud phones only for now."""
-    if not phone.supports("url.open"):
-        raise transport.Unsupported("cloud phones only for now: open_url needs a cloud phone whose host can open links")
-    return phone.send("url.open", url=url)
-
-
-def push_file(path):
-    """Send a file to the phone: it opens in the phone's browser under its own
-    name. Cloud phones only for now. Returns {filename, size, content_type, expires_at}."""
-    from . import transfer
-    return transfer.push_file(path, phone)
 
 
 def current_app():

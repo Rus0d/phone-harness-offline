@@ -39,8 +39,7 @@ def _run(code, workspace, home):
     env["PH_AGENT_WORKSPACE"] = str(workspace)
     env["PHONE_HARNESS_HOME"] = str(home)
     env["PHONE_HARNESS_PLATFORM"] = "android"
-    env["PHONE_HARNESS_TELEMETRY"] = "0"
-    env.pop("PHONE_HARNESS_SESSION", None)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"   # loading agent_helpers must not add files
     return subprocess.run([sys.executable, "-c", code], capture_output=True,
                           text=True, env=env)
 
@@ -53,7 +52,7 @@ class AgentWorkspace(unittest.TestCase):
         self.ws = Path(self.tmp.name) / "workspace"
 
     def test_a_missing_workspace_is_seeded_from_the_defaults(self):
-        r = _run("import phone_harness.config", self.ws, self.home)
+        r = _run("import phone_harness.helpers", self.ws, self.home)
         self.assertEqual(r.returncode, 0, r.stderr)
         seeded = self.ws / "agent_helpers.py"
         self.assertTrue(seeded.is_file(), r.stderr)
@@ -73,7 +72,7 @@ class AgentWorkspace(unittest.TestCase):
         extra.write_text("mine = True\n")
         before = {p.name: p.read_bytes() for p in self.ws.iterdir()}
 
-        r = _run("import phone_harness.config", self.ws, self.home)
+        r = _run("import phone_harness.helpers", self.ws, self.home)
         self.assertEqual(r.returncode, 0, r.stderr)
         after = {p.name: p.read_bytes() for p in self.ws.iterdir()}
         self.assertEqual(after, before)
@@ -109,9 +108,9 @@ class AgentWorkspace(unittest.TestCase):
         env["PYTHONPATH"] = str(SRC)
         env["PHONE_HARNESS_HOME"] = str(self.home)
         env["PHONE_HARNESS_PLATFORM"] = "android"
-        env["PHONE_HARNESS_TELEMETRY"] = "0"
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
         r = subprocess.run(
-            [sys.executable, "-c", "import phone_harness.config"],
+            [sys.executable, "-c", "import phone_harness.helpers"],
             capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(DEFAULT_HELPERS.read_bytes(), before)
@@ -134,20 +133,20 @@ class AgentWorkspace(unittest.TestCase):
             with mock.patch("phone_harness.workspace.repo_root", return_value=prefix), \
                  mock.patch("phone_harness.workspace.Path.home", return_value=self.home):
                 dest = resolved_agent_workspace()
-        self.assertEqual(dest, self.home / ".phone-harness" / "agent-workspace")
+        self.assertEqual(dest, self.home / ".phone-harness-offline" / "agent-workspace")
         self.assertFalse(_inside(dest, prefix))
 
-        (self.home / ".phone-harness" / ".git").mkdir(parents=True)
+        (self.home / ".phone-harness-offline" / ".git").mkdir(parents=True)
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("PH_AGENT_WORKSPACE", None)
             os.environ.pop("XDG_DATA_HOME", None)
             with mock.patch("phone_harness.workspace.repo_root", return_value=prefix), \
                  mock.patch("phone_harness.workspace.Path.home", return_value=self.home):
                 dest = resolved_agent_workspace()
-        data = self.home / ".local" / "share" / "phone-harness" / "agent-workspace"
+        data = self.home / ".local" / "share" / "phone-harness-offline" / "agent-workspace"
         self.assertEqual(dest, data)
         self.assertFalse(_inside(dest, prefix))
-        self.assertFalse(_inside(dest, self.home / ".phone-harness"))
+        self.assertFalse(_inside(dest, self.home / ".phone-harness-offline"))
 
         xdg = Path(self.tmp.name) / "xdg"
         with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(xdg)}, clear=False):
@@ -155,7 +154,7 @@ class AgentWorkspace(unittest.TestCase):
             with mock.patch("phone_harness.workspace.repo_root", return_value=prefix), \
                  mock.patch("phone_harness.workspace.Path.home", return_value=self.home):
                 dest = resolved_agent_workspace()
-        self.assertEqual(dest, xdg / "phone-harness" / "agent-workspace")
+        self.assertEqual(dest, xdg / "phone-harness-offline" / "agent-workspace")
         self.assertFalse(_inside(dest, prefix))
 
     def test_seed_skips_a_dotenv_beside_the_defaults(self):
@@ -170,14 +169,11 @@ class AgentWorkspace(unittest.TestCase):
 
 
 def _build_wheel(directory):
-    """Build a wheel of this tree. Prefer the installed hatchling; CI may not
-    have it, and then pip's isolated build downloads the backend."""
-    cmd = [sys.executable, "-m", "pip", "wheel", "--no-deps",
-           "--wheel-dir", str(directory), str(ROOT)]
-    r = subprocess.run([*cmd, "--no-build-isolation"], capture_output=True, text=True)
-    if r.returncode != 0:
-        r = subprocess.run(cmd, capture_output=True, text=True)
-    return r
+    """Build a wheel of this tree with the installed hatchling (requirements.lock).
+    Never an isolated build: that would download the backend."""
+    cmd = [sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
+           "--no-index", "--wheel-dir", str(directory), str(ROOT)]
+    return subprocess.run(cmd, capture_output=True, text=True)
 
 
 class PackagedWorkspace(unittest.TestCase):
@@ -242,7 +238,7 @@ class PackagedWorkspace(unittest.TestCase):
             env["PH_AGENT_WORKSPACE"] = str(workspace)
             env["PHONE_HARNESS_HOME"] = str(self.out / "home")
             env["PHONE_HARNESS_PLATFORM"] = "android"
-            env["PHONE_HARNESS_TELEMETRY"] = "0"
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
             env.pop("PHONE_HARNESS_SESSION", None)
             return subprocess.run(
                 [sys.executable, "-c", code], capture_output=True, text=True,
@@ -291,7 +287,7 @@ class PackagedWorkspace(unittest.TestCase):
             env.pop("XDG_DATA_HOME", None)
             env["PHONE_HARNESS_HOME"] = str(home / "state")
             env["PHONE_HARNESS_PLATFORM"] = "android"
-            env["PHONE_HARNESS_TELEMETRY"] = "0"
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
             env.pop("PHONE_HARNESS_SESSION", None)
             return subprocess.run(
                 [sys.executable, "-c",
@@ -303,7 +299,7 @@ class PackagedWorkspace(unittest.TestCase):
         r = installed()
         self.assertEqual(r.returncode, 0, r.stderr)
         prefix, ws = [Path(line) for line in r.stdout.splitlines()]
-        self.assertEqual(ws, home / ".phone-harness" / "agent-workspace")
+        self.assertEqual(ws, home / ".phone-harness-offline" / "agent-workspace")
         self.assertFalse(_inside(ws, target))
         self.assertFalse(_inside(ws, prefix))
         self.assertEqual((ws / "agent_helpers.py").read_bytes(),
@@ -311,15 +307,15 @@ class PackagedWorkspace(unittest.TestCase):
         self.assertFalse((prefix / "agent-workspace").exists())
 
         (ws / "agent_helpers.py").write_text("VALUE = 'kept'\n")
-        (home / ".phone-harness" / ".git").mkdir()
+        (home / ".phone-harness-offline" / ".git").mkdir()
         r = installed()
         self.assertEqual(r.returncode, 0, r.stderr)
         prefix, ws2 = [Path(line) for line in r.stdout.splitlines()]
-        data = home / ".local" / "share" / "phone-harness" / "agent-workspace"
+        data = home / ".local" / "share" / "phone-harness-offline" / "agent-workspace"
         self.assertEqual(ws2, data)
         self.assertFalse(_inside(ws2, target))
         self.assertFalse(_inside(ws2, prefix))
-        self.assertFalse(_inside(ws2, home / ".phone-harness"))
+        self.assertFalse(_inside(ws2, home / ".phone-harness-offline"))
         self.assertEqual((ws / "agent_helpers.py").read_text(), "VALUE = 'kept'\n")
         self.assertEqual((ws2 / "agent_helpers.py").read_bytes(),
                          DEFAULT_HELPERS.read_bytes())
