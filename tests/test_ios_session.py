@@ -426,10 +426,13 @@ class SessionRequire(unittest.TestCase):
         p.send("nav.home")
         p.send("apps.launch", name="Settings")
         p.send("screen.capture")
+        # apps.launch: Spotlight, paste the name, read the screen; this fake
+        # screen has no text, so it clears the field and types keystrokes.
         self.assertEqual(
             p.mirror.actions,
             ["scroll", "tap", "long_press", "drag", "press", "type",
-             "press", "press", "type", "press", "capture"])
+             "press", "press", "type", "capture", "press", "press", "type",
+             "press", "capture"])
         self.assertEqual(p.mirror.pressed, [])
 
     def test_observer_notification_of_iphone_in_use_raises_before_the_action(self):

@@ -191,10 +191,13 @@ def _open_app(background):
     """Ask Launch Services to open iPhone Mirroring: the app at APP_PATH, nothing
     else. Not `open -a`: a sandboxed run may not start programs."""
     from AppKit import NSWorkspace
-    from Foundation import NSURL
+    from Foundation import NSDictionary, NSURL
     options = 0x00000200 if background else 0      # NSWorkspaceLaunchWithoutActivation
-    NSWorkspace.sharedWorkspace().launchApplicationAtURL_options_configuration_error_(
-        NSURL.fileURLWithPath_(APP_PATH), options, {}, None)
+    # NSDictionary, not `{}`: see ocr.recognize.
+    app, err = NSWorkspace.sharedWorkspace().launchApplicationAtURL_options_configuration_error_(
+        NSURL.fileURLWithPath_(APP_PATH), options, NSDictionary.dictionary(), None)
+    if app is None:
+        raise RuntimeError(f"could not open {APP_NAME}: {err}")
 
 
 def launch(timeout=12.0):

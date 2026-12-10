@@ -1,6 +1,6 @@
 [project]
 name = "phone-harness-offline"
-version = "0.1.0"
+version = "0.1.1"
 description = "Let an agent drive your own phone (iPhone Mirroring or Android over adb) from a macOS sandbox with no network. Based on phone-harness 0.3.3, with telemetry, cloud and self-update removed."
 readme = "README.md"
 license = "MIT"

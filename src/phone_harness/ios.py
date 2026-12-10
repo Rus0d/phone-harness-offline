@@ -123,16 +123,36 @@ class IPhone(Backend):
     # No _nav_back: iOS has no system Back button.
 
     def _apps_launch(self, name):
-        """Spotlight (Cmd+3): type the name, let results populate, commit."""
+        """Spotlight (Cmd+3): enter the name, let results populate, commit.
+
+        Pasted, not typed. Key events reach the iPhone as key codes and are
+        read through *its* active keyboard: with a Ukrainian or Russian
+        keyboard up, "YouTube" typed as keystrokes arrived as "нщгегиу" and
+        Spotlight searched for that (measured 2026-12-10). A paste arrives as
+        written. If the pasted name does not show in Spotlight, the field is
+        cleared and the name is typed as keystrokes, as before.
+        """
         self.mirror.press("cmd+3")
         _sleep(0.9)
-        # Keystrokes on purpose: Spotlight is the load-bearing path behind
-        # open_app and demonstrably works this way. Move it to paste only once
-        # that path has miles on it.
-        self.mirror.type_text(name, keystrokes=True)
+        self.mirror.type_text(name)
         _sleep(1.2)
+        if not self._spotlight_shows(name):
+            self.mirror.press("cmd+a")
+            self.mirror.press("delete")
+            self.mirror.type_text(name, keystrokes=True)
+            _sleep(1.2)
         self.mirror.press("return")
         return name
+
+    def _spotlight_shows(self, name):
+        """True when the query is readable on screen. An unreadable screen
+        counts as shown: the fallback only exists for a paste that visibly
+        did not land, never to retype what may already be there."""
+        try:
+            texts = [o["text"] for o in self._screen_text()]
+        except Exception:
+            return True
+        return spotlight_query_visible(name, texts)
 
     # --- session --------------------------------------------------------
 
@@ -754,3 +774,13 @@ def _now():
 def _sleep(s):
     import time
     time.sleep(s)
+
+
+def spotlight_query_visible(name, texts):
+    """Whether `name` appears in the OCR'd `texts` (case-, space-insensitive).
+
+    Pure, so the rule is testable without a phone."""
+    want = "".join(str(name).split()).casefold()
+    if not want:
+        return True
+    return any(want in "".join(str(t).split()).casefold() for t in texts)
