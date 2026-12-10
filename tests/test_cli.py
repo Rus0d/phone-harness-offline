@@ -21,7 +21,8 @@ from phone_harness.run import USAGE, _run as run_main, _version_text  # noqa: E4
 
 def _run(*args, stdin=None, env=None):
     merged = os.environ.copy()
-    merged["PYTHONPATH"] = SRC + os.pathsep + merged.get("PYTHONPATH", "")
+    merged["PYTHONPATH"] = os.pathsep.join(
+        p for p in (SRC, merged.get("PYTHONPATH")) if p)  # no empty entry: it means cwd
     merged.pop("NO_COLOR", None)
     with tempfile.TemporaryDirectory() as home:
         # Not the developer's own home: a phone remembered there changes what

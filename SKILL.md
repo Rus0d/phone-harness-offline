@@ -30,9 +30,13 @@ or two which phone you can drive, and use it.
 ## The sandbox
 
 Every `phone-harness` run is re-executed inside a macOS sandbox: no network
-except TCP to localhost (the adb server), no DNS, no Apple Events, and no
-programs other than this Python, `screencapture`, `pbcopy`/`pbpaste`, `ps`,
-adb and scrcpy. A script that tries `urllib`, `curl` or `open` fails with
+(an Android run may reach only the adb server on localhost:5037 and scrcpy),
+no DNS, no Apple Events, and no programs other than this Python,
+`screencapture`, `pbcopy`/`pbpaste`, `ps` and, on Android, adb and scrcpy.
+Android needs the platform said up front (`PHONE_HARNESS_PLATFORM=android`,
+`config set platform android`, or an `android` command): an iPhone run cannot
+reach adb. If it says it is "already inside another sandbox", the shell you
+called it from is sandboxed: run it unsandboxed, do not look for a way around. A script that tries `urllib`, `curl` or `open` fails with
 "Operation not permitted" - that is the guarantee working, not a bug to route
 around. Never try to work around it (no `NSWorkspace.openURL`, no typing URLs
 into Mac apps): if a task needs the network on the Mac, it is not a task for

@@ -71,7 +71,6 @@ Anything a backend genuinely cannot do raises Unsupported. Callers gate on
 supports(op) rather than guessing.
 """
 import importlib
-import os
 import sys
 
 

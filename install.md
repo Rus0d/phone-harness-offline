@@ -13,8 +13,8 @@ brew install android-platform-tools   # only for Android
 ## 2. The CLI and the skill
 
 ```bash
-git clone https://github.com/Rus0d/phone-harness-offline ~/Tools/phone-harness-offline
-cd ~/Tools/phone-harness-offline
+git clone https://github.com/Rus0d/phone-harness-offline ~/Projects/phone-harness-offline
+cd ~/Projects/phone-harness-offline
 ./install.sh --skill
 ```
 
@@ -42,8 +42,8 @@ There is no update command and no update check. To take a new version, read
 the diff, then:
 
 ```bash
-git -C ~/Tools/phone-harness-offline pull --ff-only
-~/Tools/phone-harness-offline/install.sh --skill
+git -C ~/Projects/phone-harness-offline pull --ff-only
+~/Projects/phone-harness-offline/install.sh --skill
 ```
 
 ## Uninstall

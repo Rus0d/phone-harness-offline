@@ -933,7 +933,7 @@ def _cli(args):
         mirror = "--no-mirror" not in args and bool(config.get("android.mirror"))
         if "--bg" in args:
             child = subprocess.Popen(
-                [sys.executable, "-m", "phone_harness.run", "android", "awake",
+                [sys.executable, "-P", "-m", "phone_harness.run", "android", "awake",
                  "--fg"] + (["--no-mirror"] if not mirror else []),
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 start_new_session=True)

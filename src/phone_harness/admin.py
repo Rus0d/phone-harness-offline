@@ -32,7 +32,8 @@ def run_doctor(platform=None):
         _doctor_ios()
     from . import sandbox
     _check("running inside the no-network sandbox", sandbox.is_sandboxed(),
-           "run it through the phone-harness command, not python -m")
+           "the run did not re-enter the sandbox: helpers imported straight into "
+           "Python skip it; use the phone-harness command")
     ok = not _failures
     print("\nall clear" if ok else "\nfix the FAILs above, then re-run")
     return 0 if ok else 1

@@ -10,7 +10,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 from pathlib import Path
 
@@ -24,18 +23,34 @@ NETWORK_MODULES = {"socket", "ssl", "http", "urllib", "urllib3", "requests", "ht
 REMOVED_MODULES = {"telemetry", "cloud", "remote", "transfer", "update"}
 
 
-def _run(script, *args, env=None):
+def _run(script, *args, env=None, platform="android", cwd=None, python_flags=()):
     merged = os.environ.copy()
-    merged["PYTHONPATH"] = str(SRC) + os.pathsep + merged.get("PYTHONPATH", "")
+    merged["PYTHONPATH"] = os.pathsep.join(
+        p for p in (str(SRC), merged.get("PYTHONPATH")) if p)  # no empty entry: it means cwd
     with tempfile.TemporaryDirectory() as home:
         merged["PHONE_HARNESS_HOME"] = home
         merged["PH_AGENT_WORKSPACE"] = str(Path(home) / "ws")
-        merged["PHONE_HARNESS_PLATFORM"] = "android"
+        merged["PHONE_HARNESS_PLATFORM"] = platform
         if env:
             merged.update(env)
-        return subprocess.run([sys.executable, "-m", "phone_harness.run", *args],
+        return subprocess.run([sys.executable, *python_flags, "-m", "phone_harness.run", *args],
                               input=script, capture_output=True, text=True,
-                              env=merged, timeout=60)
+                              env=merged, timeout=60, cwd=cwd)
+
+
+def _listener():
+    """A TCP listener outside the sandbox; returns (socket, port)."""
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    return server, server.getsockname()[1]
+
+
+_CONNECT = ("import socket\n"
+            "try:\n"
+            "    socket.create_connection(('127.0.0.1', {port}), timeout=3); print('connected')\n"
+            "except OSError:\n"
+            "    print('refused')\n")
 
 
 class NoNetworkCode(unittest.TestCase):
@@ -84,12 +99,66 @@ class NoNetworkCode(unittest.TestCase):
             self.assertTrue(name.startswith("pyobjc-framework-"), name)
 
 
+class UpstreamSync(unittest.TestCase):
+    def test_upstream_base_is_a_release_version(self):
+        base = (ROOT / "UPSTREAM").read_text(encoding="utf-8").strip()
+        self.assertRegex(base, r"^\d+\.\d+\.\d+$")
+
+    def test_sync_never_applies_removed_modules(self):
+        script = (ROOT / "scripts" / "upstream-sync.sh").read_text(encoding="utf-8")
+        kept = script.split('KEPT="', 1)[1].split('"', 1)[0].split()
+        self.assertIn("src/phone_harness/ios.py", kept)
+        for path in kept:
+            self.assertTrue((ROOT / path).exists(), path)
+            for name in REMOVED_MODULES:
+                self.assertNotEqual(Path(path).stem, name, path)
+            self.assertFalse(path.startswith(("integrations/", ".github/")), path)
+
+
 @unittest.skipUnless(sys.platform == "darwin", "the sandbox is macOS-only")
 class Sandbox(unittest.TestCase):
     def test_every_run_is_sandboxed(self):
-        got = _run("from phone_harness import sandbox\nprint(sandbox.is_sandboxed())\n")
+        for platform in ("ios", "android"):
+            got = _run("from phone_harness import sandbox\nprint(sandbox.is_sandboxed())\n",
+                       platform=platform)
+            self.assertEqual(got.returncode, 0, got.stderr)
+            self.assertEqual(got.stdout.strip(), "True", platform)
+
+    def test_another_sandbox_is_not_ours_and_the_run_refuses(self):
+        outer = "(version 1)(allow default)"
+        probe = ("import sys; sys.path.insert(0, %r)\n"
+                 "from phone_harness import sandbox\n"
+                 "print(sandbox.in_any_sandbox(), sandbox.is_sandboxed())\n" % str(SRC))
+        got = subprocess.run(["/usr/bin/sandbox-exec", "-p", outer, sys.executable, "-c", probe],
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(got.stdout.split(), ["True", "False"], got.stderr)
+
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(SRC)
+        run = subprocess.run(["/usr/bin/sandbox-exec", "-p", outer, sys.executable,
+                              "-m", "phone_harness.run", "--version"],
+                             capture_output=True, text=True, env=env, timeout=30)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("another sandbox", run.stderr)
+        self.assertEqual(run.stdout, "")
+
+    def test_working_directory_cannot_shadow_modules(self):
+        with tempfile.TemporaryDirectory() as cwd:
+            Path(cwd, "ctypes.py").write_text("raise SystemExit('shadowed ctypes')\n")
+            Path(cwd, "phone_harness").mkdir()
+            Path(cwd, "phone_harness", "__init__.py").write_text("raise SystemExit('shadowed')\n")
+            # The outer call stands in for the `phone-harness` script, which
+            # never puts the working directory on sys.path; the re-exec must not either.
+            got = _run("print('ok')\n", cwd=cwd, python_flags=("-P",))
         self.assertEqual(got.returncode, 0, got.stderr)
-        self.assertEqual(got.stdout.strip(), "True")
+        self.assertIn("ok", got.stdout)
+
+    def test_proxy_variables_do_not_reach_the_run(self):
+        script = ("import os\n"
+                  "print(sorted(k for k in os.environ if 'proxy' in k.lower()))\n")
+        got = _run(script, env={"HTTPS_PROXY": "http://127.0.0.1:9", "all_proxy": "x"})
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertEqual(got.stdout.strip(), "[]")
 
     def test_the_test_process_itself_is_not(self):
         sys.path.insert(0, str(SRC))
@@ -119,22 +188,28 @@ class Sandbox(unittest.TestCase):
         self.assertNotIn("OPEN", got.stdout)
         self.assertEqual(got.stdout.count("refused"), 4, got.stdout)
 
-    def test_localhost_stays_open_for_adb(self):
-        server = socket.socket()
-        server.bind(("127.0.0.1", 0))
-        server.listen(1)
-        port = server.getsockname()[1]
-        accepted = []
-        thread = threading.Thread(target=lambda: accepted.append(server.accept()))
-        thread.start()
+    def test_localhost_is_closed_except_the_adb_and_scrcpy_ports(self):
+        # A local proxy on any other port would be a way out.
+        server, port = _listener()
         try:
-            got = _run(f"import socket\nsocket.create_connection(('127.0.0.1', {port}), timeout=5)\n"
-                       "print('connected')\n")
-            thread.join(10)
+            for platform in ("android", "ios"):
+                got = _run(_CONNECT.format(port=port), platform=platform)
+                self.assertEqual(got.returncode, 0, got.stderr)
+                self.assertEqual(got.stdout.strip(), "refused", platform)
         finally:
             server.close()
-        self.assertEqual(got.returncode, 0, got.stderr)
-        self.assertIn("connected", got.stdout)
+
+    def test_android_profile_allows_adb_port_ios_profile_does_not(self):
+        sys.path.insert(0, str(SRC))
+        from phone_harness import sandbox
+        android = sandbox.profile(android=True, adb="/opt/homebrew/bin/adb")
+        ios = sandbox.profile(android=False, adb="/opt/homebrew/bin/adb")
+        self.assertIn('(remote ip "localhost:5037")', android)
+        self.assertIn("/opt/homebrew/bin/adb", android)
+        self.assertNotIn("localhost:5037", ios)
+        self.assertNotIn("/opt/homebrew/bin/adb", ios)
+        self.assertNotIn('"localhost:*")', android.replace(
+            '(allow network-bind (local ip "localhost:*"))', ""))
 
     def test_other_programs_cannot_be_started(self):
         script = (
@@ -159,10 +234,10 @@ class Sandbox(unittest.TestCase):
     def test_profile_allows_only_named_programs(self):
         sys.path.insert(0, str(SRC))
         from phone_harness import sandbox
-        text = sandbox.profile(adb="/opt/homebrew/bin/adb")
+        text = sandbox.profile(android=True, adb="/opt/homebrew/bin/adb")
         self.assertIn("(deny network*)", text)
         self.assertIn("(deny process-exec)", text)
-        self.assertIn('(allow network* (remote ip "localhost:*"))', text)
+        self.assertNotIn("(allow network* ", text)
         self.assertNotIn("/usr/bin/open", text)
         # A broad local-ip rule opens every socket; only binding is allowed by it.
         for line in text.splitlines():

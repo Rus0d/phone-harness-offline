@@ -5,7 +5,7 @@ description = "Let an agent drive your own phone (iPhone Mirroring or Android ov
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"   # -P (safe sys.path) for the sandboxed re-exec
 keywords = ["iphone", "android", "adb", "automation", "agent", "iphone-mirroring", "offline"]
 classifiers = [
     "Development Status :: 3 - Alpha",
