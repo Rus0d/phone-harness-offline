@@ -129,18 +129,27 @@ class IPhone(Backend):
         read through *its* active keyboard: with a Ukrainian or Russian
         keyboard up, "YouTube" typed as keystrokes arrived as "нщгегиу" and
         Spotlight searched for that (measured 2026-12-10). A paste arrives as
-        written. If the pasted name does not show in Spotlight, the field is
-        cleared and the name is typed as keystrokes, as before.
+        written. Spotlight can draw the query late, so a name that is not
+        readable yet is looked for once more before anything is retyped. Only
+        then is the field cleared and the name entered again: as keystrokes
+        when every character has a key code, otherwise pasted again (a
+        Cyrillic name has no key codes; typing it raised ValueError,
+        2026-12-10).
         """
         self.mirror.press("cmd+3")
         _sleep(0.9)
         self.mirror.type_text(name)
         _sleep(1.2)
         if not self._spotlight_shows(name):
-            self.mirror.press("cmd+a")
-            self.mirror.press("delete")
-            self.mirror.type_text(name, keystrokes=True)
-            _sleep(1.2)
+            _sleep(1.0)
+            if not self._spotlight_shows(name):
+                self.mirror.press("cmd+a")
+                self.mirror.press("delete")
+                if keystroke_typeable(name):
+                    self.mirror.type_text(name, keystrokes=True)
+                else:
+                    self.mirror.type_text(name)
+                _sleep(1.2)
         self.mirror.press("return")
         return name
 
@@ -784,3 +793,10 @@ def spotlight_query_visible(name, texts):
     if not want:
         return True
     return any(want in "".join(str(t).split()).casefold() for t in texts)
+
+
+def keystroke_typeable(text):
+    """Whether every character of `text` has a US key code (see
+    mirror._keycode_for); anything else can only be pasted."""
+    from . import mirror
+    return all(ch == "\n" or mirror._keycode_for(ch)[0] is not None for ch in text)

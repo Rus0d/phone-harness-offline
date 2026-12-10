@@ -93,6 +93,28 @@ class OpenAppTypesNoKeyCodes(unittest.TestCase):
                          [mock.call("cmd+3"), mock.call("cmd+a"), mock.call("delete"),
                           mock.call("return")])
 
+    def test_a_late_spotlight_is_read_again_before_retyping(self):
+        phone = self._phone([])
+        phone._screen_text.side_effect = [[{"text": "Search"}], [{"text": "Notes"}]]
+        with mock.patch.object(ios, "_sleep"):
+            phone._apps_launch("Notes")
+        self.assertEqual(phone.mirror.type_text.call_args_list, [mock.call("Notes")])
+        self.assertEqual(phone._screen_text.call_count, 2)
+
+    def test_a_name_without_key_codes_is_pasted_again_never_typed(self):
+        # On the phone: "Калькулятор" fell back to keystrokes and raised
+        # "cannot type 'К' via keycodes".
+        phone = self._phone(["Search"])
+        with mock.patch.object(ios, "_sleep"):
+            phone._apps_launch("Калькулятор")
+        self.assertEqual(phone.mirror.type_text.call_args_list,
+                         [mock.call("Калькулятор"), mock.call("Калькулятор")])
+
+    def test_keystroke_typeable(self):
+        self.assertTrue(ios.keystroke_typeable("App Store 2"))
+        self.assertFalse(ios.keystroke_typeable("Калькулятор"))
+        self.assertFalse(ios.keystroke_typeable("Notes 📝"))
+
     def test_unreadable_screen_never_retypes(self):
         phone = self._phone([])
         phone._screen_text.side_effect = RuntimeError("capture failed")

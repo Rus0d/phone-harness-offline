@@ -427,11 +427,11 @@ class SessionRequire(unittest.TestCase):
         p.send("apps.launch", name="Settings")
         p.send("screen.capture")
         # apps.launch: Spotlight, paste the name, read the screen; this fake
-        # screen has no text, so it clears the field and types keystrokes.
+        # screen has no text, so it looks twice, clears the field and types keystrokes.
         self.assertEqual(
             p.mirror.actions,
             ["scroll", "tap", "long_press", "drag", "press", "type",
-             "press", "press", "type", "capture", "press", "press", "type",
+             "press", "press", "type", "capture", "capture", "press", "press", "type",
              "press", "capture"])
         self.assertEqual(p.mirror.pressed, [])
 
